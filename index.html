@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Integrated Digital Banking System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>Integrated Digital Banking Management System</header>
+
+<nav>
+    <a href="#" onclick="showSection('dashboard')">Dashboard</a>
+    <a href="#" onclick="showSection('accounts')">Accounts</a>
+    <a href="#" onclick="showSection('transactions')">Transactions</a>
+    <a href="#" onclick="showSection('loans')">Loans</a>
+    <a href="#" onclick="showSection('reports')">Reports</a>
+</nav>
+
+<div class="container">
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="section">
+    <h2>Dashboard</h2>
+    <div class="stats">
+        <div class="stat-card"><h3>Total Customers</h3><p id="totalCustomers">0</p></div>
+        <div class="stat-card"><h3>Total Balance</h3><p id="totalBalance">0</p></div>
+        <div class="stat-card"><h3>Total Loans</h3><p id="totalLoans">0</p></div>
+    </div>
+
+    <div class="graph"><h3>Customer Balances</h3><div id="balanceGraph"></div></div>
+    <div class="graph"><h3>Loans by Account Type</h3><div id="loanGraph"></div></div>
+</div>
+
+<!-- ACCOUNTS -->
+<div id="accounts" class="section" style="display:none;">
+    <h2>Customer Registration</h2>
+    <input type="text" placeholder="Full Name" id="name">
+    <input type="email" placeholder="Email" id="email">
+    <input type="password" placeholder="Password" id="password">
+    <select id="accountType">
+        <option>Savings</option>
+        <option>Current</option>
+        <option>Fixed Deposit</option>
+    </select>
+    <button onclick="register()">Register</button>
+
+    <h3>Registered Accounts</h3>
+    <ul id="accountList"></ul>
+</div>
+
+<!-- TRANSACTIONS -->
+<div id="transactions" class="section" style="display:none;">
+    <h2>Customer Login</h2>
+    <input type="text" placeholder="Email" id="loginEmail">
+    <input type="password" placeholder="Password" id="loginPassword">
+    <button onclick="loginCustomer()">Login</button>
+
+    <div id="accountActions" style="display:none; margin-top:20px;">
+        <h3>Account: <span id="currentUserName"></span></h3>
+        <p>Balance: <span id="currentBalance">0</span></p>
+
+        <input type="number" placeholder="Amount" id="transAmount">
+        <button onclick="deposit()">Deposit</button>
+        <button onclick="withdraw()">Withdraw</button>
+        <button onclick="completeSession()">Complete/Logout</button>
+
+        <h4>Transaction History</h4>
+        <table id="transactionTable">
+            <thead>
+                <tr><th>Date & Time</th><th>Type</th><th>Amount</th><th>Balance</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- LOANS -->
+<div id="loans" class="section" style="display:none;">
+    <h2>Loan Login</h2>
+    <input type="text" placeholder="Customer Email" id="loanEmail">
+    <input type="password" placeholder="Password" id="loanPassword">
+    <button onclick="loginLoanCustomer()">Open Loan Account</button>
+
+    <div id="loanActions" style="display:none; margin-top:20px;">
+        <h3>Customer: <span id="loanCustomerName"></span></h3>
+        <p>Loan Balance: <span id="currentLoanBalance">0</span></p>
+
+        <input type="number" placeholder="Loan Amount" id="loanAmount">
+        <button onclick="applyLoan()">Take Loan</button>
+
+        <input type="number" placeholder="Pay Amount" id="payLoanAmount">
+        <button onclick="payLoan()">Pay Loan</button>
+
+        <button onclick="completeLoanSession()">Complete/Logout</button>
+
+        <h4>Loan History</h4>
+        <table id="loanHistoryTable">
+            <thead>
+                <tr>
+                    <th>Date & Time</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Remaining Loan</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- REPORTS -->
+<div id="reports" class="section" style="display:none;">
+    <h2>Reports</h2>
+    <pre id="reportsText">No data yet</pre>
+</div>
+
+</div>
+
+<script>
+let customers = [];
+let loans = [];
+let currentCustomer = null;
+
+// SECTION SWITCH
+function showSection(sectionId){
+    clearAllInputs();
+
+    document.querySelectorAll('.section').forEach(s=>{
+        s.style.display='none';
+    });
+
+    document.getElementById(sectionId).style.display='block';
+
+    if(sectionId==='dashboard') updateDashboard();
+    if(sectionId==='reports') updateReports();
+}
+
+// CLEAR INPUTS
+function clearAllInputs(){
+    document.querySelectorAll('input').forEach(input=>{
+        input.value='';
+    });
+
+    document.querySelectorAll('select').forEach(select=>{
+        select.selectedIndex=0;
+    });
+
+    if(document.getElementById('accountActions'))
+        document.getElementById('accountActions').style.display='none';
+
+    if(document.getElementById('loanActions'))
+        document.getElementById('loanActions').style.display='none';
+}
+
+// REGISTER
+function register(){
+    const name=document.getElementById('name').value;
+    const email=document.getElementById('email').value;
+    const password=document.getElementById('password').value;
+    const type=document.getElementById('accountType').value;
+
+    if(!name||!email||!password){
+        alert("All fields required!");
+        return;
+    }
+
+    if(customers.find(c=>c.email===email)){
+        alert("Email already registered!");
+        return;
+    }
+
+    customers.push({
+        name,
+        email,
+        password,
+        type,
+        balance:0,
+        transactions:[],
+        loanBalance:0,
+        loanHistory:[]
+    });
+
+    alert(`${name} registered successfully!`);
+    updateAccountList();
+    updateDashboard();
+}
+
+// ACCOUNT LIST
+function updateAccountList(){
+    const list=document.getElementById('accountList');
+    list.innerHTML='';
+
+    customers.forEach(c=>{
+        const li=document.createElement('li');
+        li.textContent=`${c.name} (${c.type}) - ${c.email} - Balance: ${c.balance}`;
+        list.appendChild(li);
+    });
+}
+
+// LOGIN
+function loginCustomer(){
+    const email=document.getElementById('loginEmail').value;
+    const password=document.getElementById('loginPassword').value;
+
+    const customer=customers.find(c=>c.email===email);
+
+    if(!customer){ alert("No customer found!"); return; }
+    if(customer.password!==password){ alert("Wrong password!"); return; }
+
+    currentCustomer=customer;
+
+    document.getElementById('accountActions').style.display='block';
+    document.getElementById('currentUserName').innerText=customer.name;
+    document.getElementById('currentBalance').innerText=customer.balance;
+
+    updateTransactionTable();
+}
+
+// DEPOSIT
+function deposit(){
+    const amount=parseFloat(document.getElementById('transAmount').value);
+    if(amount<=0) return;
+
+    currentCustomer.balance+=amount;
+
+    currentCustomer.transactions.push({
+        date:new Date(),
+        type:'Deposit',
+        amount,
+        balance:currentCustomer.balance
+    });
+
+    updateTransactionTable();
+    updateDashboard();
+}
+
+// WITHDRAW
+function withdraw(){
+    const amount=parseFloat(document.getElementById('transAmount').value);
+    if(amount>currentCustomer.balance) return;
+
+    currentCustomer.balance-=amount;
+
+    currentCustomer.transactions.push({
+        date:new Date(),
+        type:'Withdrawal',
+        amount,
+        balance:currentCustomer.balance
+    });
+
+    updateTransactionTable();
+    updateDashboard();
+}
+
+// LOGOUT
+function completeSession(){
+    currentCustomer=null;
+    document.getElementById('accountActions').style.display='none';
+}
+
+// TRANSACTION TABLE
+function updateTransactionTable(){
+    const tbody=document.querySelector('#transactionTable tbody');
+    tbody.innerHTML='';
+
+    currentCustomer.transactions.forEach(t=>{
+        const tr=document.createElement('tr');
+        tr.innerHTML=`<td>${t.date.toLocaleString()}</td><td>${t.type}</td><td>${t.amount}</td><td>${t.balance}</td>`;
+        tbody.appendChild(tr);
+    });
+}
+
+// LOAN LOGIN WITH PASSWORD
+function loginLoanCustomer(){
+    const email=document.getElementById('loanEmail').value;
+    const password=document.getElementById('loanPassword').value;
+
+    const customer=customers.find(c=>c.email===email);
+
+    if(!customer){
+        alert("Customer not found");
+        return;
+    }
+
+    if(customer.password !== password){
+        alert("Wrong password");
+        return;
+    }
+
+    currentCustomer=customer;
+
+    document.getElementById('loanActions').style.display='block';
+    document.getElementById('loanCustomerName').innerText=customer.name;
+    document.getElementById('currentLoanBalance').innerText=customer.loanBalance;
+
+    updateLoanHistoryTable();
+}
+
+// TAKE LOAN
+function applyLoan(){
+    const amount=parseFloat(document.getElementById('loanAmount').value);
+    if(amount<=0) return;
+
+    currentCustomer.loanBalance += amount;
+
+    currentCustomer.loanHistory.push({
+        date:new Date(),
+        type:'Loan Taken',
+        amount,
+        balance:currentCustomer.loanBalance
+    });
+
+    loans.push({email:currentCustomer.email, amount});
+
+    updateLoanHistoryTable();
+    updateDashboard();
+}
+
+// PAY LOAN
+function payLoan(){
+    const amount=parseFloat(document.getElementById('payLoanAmount').value);
+    if(amount>currentCustomer.loanBalance) return;
+
+    currentCustomer.loanBalance -= amount;
+
+    currentCustomer.loanHistory.push({
+        date:new Date(),
+        type:'Loan Payment',
+        amount,
+        balance:currentCustomer.loanBalance
+    });
+
+    updateLoanHistoryTable();
+    updateDashboard();
+}
+
+// LOAN HISTORY
+function updateLoanHistoryTable(){
+    const tbody=document.querySelector('#loanHistoryTable tbody');
+    tbody.innerHTML='';
+
+    currentCustomer.loanHistory.forEach(l=>{
+        const tr=document.createElement('tr');
+        tr.innerHTML=`<td>${l.date.toLocaleString()}</td><td>${l.type}</td><td>${l.amount}</td><td>${l.balance}</td>`;
+        tbody.appendChild(tr);
+    });
+}
+
+// LOAN LOGOUT
+function completeLoanSession(){
+    currentCustomer=null;
+
+    document.getElementById('loanActions').style.display='none';
+    document.getElementById('loanEmail').value='';
+    document.getElementById('loanPassword').value='';
+    document.getElementById('loanAmount').value='';
+    document.getElementById('payLoanAmount').value='';
+}
+
+// DASHBOARD
+function updateDashboard(){
+    document.getElementById('totalCustomers').innerText=customers.length;
+
+    const totalBalance=customers.reduce((sum,c)=>sum+c.balance,0);
+    document.getElementById('totalBalance').innerText=totalBalance;
+
+    const totalLoans=customers.reduce((sum,c)=>sum+c.loanBalance,0);
+    document.getElementById('totalLoans').innerText=totalLoans;
+}
+
+// REPORTS
+function updateReports(){
+    let text='';
+    customers.forEach(c=>{
+        text+=`${c.name} - Balance: ${c.balance} - Loan: ${c.loanBalance}\n`;
+    });
+    document.getElementById('reportsText').innerText=text;
+}
+</script>
+
+</body>
+</html>
